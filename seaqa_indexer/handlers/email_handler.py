@@ -391,9 +391,8 @@ class EmailHandler(ConnectionHandler):
                 state_event_type = DataEventType.EMAIL_THREAD_ADDED.value
                 extra_new_value = self._build_opening_email_extra(emails_by_thread_id.get(thread_id))
             else:
-                # Existing threads only emit per-message email_message_added events;
-                # thread-row diffs (e.g. is_replied / customer_id) must not trigger
-                # a duplicate email_message_added event without message_id.
+                # Existing threads only emit per-message email_message_received events;
+                # thread-row diffs must not trigger a duplicate event without message_id.
                 state_event_type = None
                 extra_new_value = None
 
@@ -405,7 +404,7 @@ class EmailHandler(ConnectionHandler):
                 old_row=old_thread,
                 state_event_type=state_event_type,
                 additional_items=new_emails_by_thread_id.get(thread_id),
-                additional_event_type=DataEventType.EMAIL_MESSAGE_ADDED.value,
+                additional_event_type=DataEventType.EMAIL_MESSAGE_RECEIVED.value,
                 state_event_ignored_fields=('modified_time', 'unread', 'record_modified_time', 'sync_time'),
                 state_event_extra_new_value=extra_new_value,
             )

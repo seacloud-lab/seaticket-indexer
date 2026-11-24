@@ -95,7 +95,7 @@ class TestEmailThreadAddedEvent:
         assert events == []
 
 
-class TestEmailMessageAddedEvent:
+class TestEmailMessageReceivedEvent:
     def test_existing_thread_emits_only_new_message_events_without_state_diff(self):
         old_thread = {**THREAD_ROW, 'is_replied': True, 'title': 'Old title'}
         events = _publish(
@@ -107,7 +107,7 @@ class TestEmailMessageAddedEvent:
         )
 
         message_events = [event['event'] for event in events]
-        assert [event['type'] for event in message_events] == ['email_message_added'] * 2
+        assert [event['type'] for event in message_events] == ['email_message_received'] * 2
         assert [event['new_value']['message_id'] for event in message_events] == ['<m3>', '<m2>']
         assert [event['new_value']['email_from'] for event in message_events] == [
             'carol@example.com', 'bob@example.com',
