@@ -202,9 +202,6 @@ class ConnectionHandler(ABC):
             raise ValueError('Event date must use YYYY-MM-DD.')
         return value_str
 
-    def should_publish_state_event(self, state_event) -> bool:
-        return True
-
     @staticmethod
     def _build_additional_events(event_type, items):
         if not event_type or not items:
@@ -237,7 +234,7 @@ class ConnectionHandler(ABC):
             ignored_fields=ignored_fields,
             date_fields=date_fields,
         )
-        if state_event is None or not self.should_publish_state_event(state_event):
+        if state_event is None:
             return None
         if extra_new_value:
             state_event['new_value'] = {**state_event['new_value'], **extra_new_value}
