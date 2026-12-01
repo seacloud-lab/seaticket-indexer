@@ -27,25 +27,6 @@ class DiscourseHandler(ConnectionHandler):
     connection_type = ConnectionType.DISCOURSE_FORUM.value
     BATCH_SIZE = 50
 
-    def should_publish_state_event(self, state_event) -> bool:
-        if state_event.get('type') != DataEventType.DISCOURSE_TOPIC_UPDATED.value:
-            return True
-
-        old_value = state_event.get('old_value') or {}
-        new_value = state_event.get('new_value') or {}
-        changed_fields = set(old_value) | set(new_value)
-        if not changed_fields:
-            return False
-        if changed_fields != {'resolved'}:
-            return True
-
-        # `resolved` was added after some topics had already been synced, so
-        # legacy rows can still have NULL in SeaDB. Suppress the synthetic
-        # null -> false update to avoid emitting a misleading topic-updated event.
-        if old_value.get('resolved') is None and new_value.get('resolved') is False:
-            return False
-        return True
-
     def gen_table_name(self, connection_id):
         return SchemaTables.DISCOURSE_TOPICS.table_name(connection_id=connection_id)
 
@@ -263,7 +244,7 @@ class DiscourseHandler(ConnectionHandler):
                     project_uuid=discourse_seadb_api.base_id,
                     connection_id=connection_id,
                     item_id=topic_id,
-                    old_row=existing_topic,
+                    old_row=self._normalize_old_topic_row(existing_topic),
                     state_event_type=topic_state_event_type,
                     additional_items=added_replies,
                     additional_event_type=DataEventType.DISCOURSE_TOPIC_COMMENT_ADDED.value,
@@ -271,7 +252,6 @@ class DiscourseHandler(ConnectionHandler):
                     state_event_extra_new_value=(
                         None if existing_topic else self._build_opening_post_extra(added_replies)
                     ),
-                    log_object_name='topic',
                 )
 
             page += 1
@@ -285,6 +265,15 @@ class DiscourseHandler(ConnectionHandler):
         }
         total_count = discourse_seadb_api.get_topic_count(connection_id)
         return sync_count, total_count
+
+    @staticmethod
+    def _normalize_old_topic_row(topic_row):
+        # `resolved` was added after some topics had already been synced, so
+        # legacy rows can still have NULL in SeaDB. Treat NULL as False to
+        # avoid emitting a synthetic null -> false update event.
+        if not topic_row or topic_row.get('resolved') is not None:
+            return topic_row
+        return {**topic_row, 'resolved': False}
 
     @staticmethod
     def _build_opening_post_extra(added_replies):
