@@ -4,29 +4,20 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
-from tree_sitter import Language, Parser
-import tree_sitter_markdown
 
 
-_BLOCK_LANGUAGE = Language(tree_sitter_markdown.language())
-_INLINE_LANGUAGE = Language(tree_sitter_markdown.inline_language())
 _UPLOAD_TOKEN = re.compile(r'[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)?')
-
-
-def _walk(root):
-    nodes = [root]
-    while nodes:
-        node = nodes.pop()
-        yield node
-        nodes.extend(reversed(node.named_children))
-
-
-def _child(node, kind):
-    return next((child for child in node.named_children if child.type == kind), None)
-
-
-def _reference_key(label):
-    return ' '.join(label.text[1:-1].decode().split()).casefold()
+_CODE = re.compile(
+    r'^[ ]{0,3}(?P<fence>(?P<marker>[`~])(?P=marker){2,})[^`\r\n]*\r?\n'
+    r'.*?(?:^[ ]{0,3}(?P=fence)(?P=marker)*[ \t]*(?=\r?$)|\Z)'
+    r'|(?<!`)(?P<ticks>`+)(?!`)[^\r\n]*?(?<!`)(?P=ticks)(?!`)',
+    re.MULTILINE | re.DOTALL,
+)
+_INLINE_IMAGE = re.compile(
+    r'(?P<prefix>(?<!\\)!\[(?:\\.|[^\\\]\r\n])*\]\([ \t]*)'
+    r'(?P<url><[^<>\r\n]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)'
+    r'''(?=(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?[ \t]*\))'''
+)
 
 
 class _HTMLImageRewriter(HTMLParser):
@@ -64,8 +55,7 @@ class _HTMLImageRewriter(HTMLParser):
 
 
 def normalize_image_urls(markdown, forum_url, cooked=''):
-    """Rewrite image destinations without reserializing the Markdown."""
-    source = markdown.encode()
+    """Rewrite inline Markdown and HTML image URLs outside code."""
     uploads = None
 
     def absolute_url(value):
@@ -89,62 +79,26 @@ def normalize_image_urls(markdown, forum_url, cooked=''):
             pass
         return value
 
-    edits = {}
-
-    def rewrite_destination(node, offset=0):
-        original = node.text.decode()
+    def rewrite_destination(match):
+        original = match['url']
         bracketed = original.startswith('<') and original.endswith('>')
         url = original[1:-1] if bracketed else original
-        if not url:
-            return
         normalized = absolute_url(url)
-        if normalized != url:
-            replacement = f'<{normalized}>' if bracketed else normalized
-            edits[(offset + node.start_byte, offset + node.end_byte)] = replacement.encode()
+        replacement = f'<{normalized}>' if bracketed else normalized
+        return match['prefix'] + replacement
 
-    def rewrite_html(node, offset=0):
-        if b'<img' not in node.text.lower():
-            return
-        fragment = node.text.decode()
-        anchor = offset + node.start_byte
-        for left, right, replacement in _HTMLImageRewriter(fragment, absolute_url).edits:
-            edits[(anchor + len(fragment[:left].encode()), anchor + len(fragment[:right].encode()))] = replacement.encode()
+    def rewrite_fragment(fragment):
+        fragment = _INLINE_IMAGE.sub(rewrite_destination, fragment)
+        if '<img' in fragment.lower():
+            edits = _HTMLImageRewriter(fragment, absolute_url).edits
+            for left, right, replacement in reversed(edits):
+                fragment = fragment[:left] + replacement + fragment[right:]
+        return fragment
 
-    references = {}
-    image_references = set()
-    inline_parser = Parser(_INLINE_LANGUAGE)
-    for block in _walk(Parser(_BLOCK_LANGUAGE).parse(source).root_node):
-        if block.type == 'link_reference_definition':
-            label = _child(block, 'link_label')
-            destination = _child(block, 'link_destination')
-            if label is not None and destination is not None:
-                references.setdefault(_reference_key(label), destination)
-        elif block.type == 'inline':
-            for inline in _walk(inline_parser.parse(block.text).root_node):
-                if inline.type == 'image':
-                    destination = _child(inline, 'link_destination')
-                    if destination is not None:
-                        rewrite_destination(destination, block.start_byte)
-                    else:
-                        label = _child(inline, 'link_label') or _child(inline, 'image_description')
-                        if label is not None:
-                            key = (_reference_key(label) if label.type == 'link_label'
-                                   else ' '.join(label.text.decode().split()).casefold())
-                            image_references.add(key)
-                elif inline.type == 'html_tag':
-                    rewrite_html(inline, block.start_byte)
-        elif block.type == 'html_block':
-            rewrite_html(block)
-
-    for key in image_references & references.keys():
-        rewrite_destination(references[key])
-
-    if not edits:
-        return markdown
     chunks = []
     start = 0
-    for (left, right), replacement in sorted(edits.items()):
-        chunks.extend((source[start:left], replacement))
-        start = right
-    chunks.append(source[start:])
-    return b''.join(chunks).decode()
+    for code in _CODE.finditer(markdown):
+        chunks.extend((rewrite_fragment(markdown[start:code.start()]), code[0]))
+        start = code.end()
+    chunks.append(rewrite_fragment(markdown[start:]))
+    return ''.join(chunks)

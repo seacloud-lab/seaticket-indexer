@@ -38,7 +38,8 @@ class DiscourseForumAPI:
     def __init__(self, forum_url, api_key, username, timeout=60):
         self.api_key = api_key
         self.username = username
-        self.forum_url = forum_url.rstrip('/') + '/'
+        # strip stray whitespace (e.g. NBSP) from configured URLs
+        self.forum_url = forum_url.strip().rstrip('/') + '/'
         self.timeout = timeout
         self.headers = None
         self.gen_header()
