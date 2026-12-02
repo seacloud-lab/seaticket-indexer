@@ -6,6 +6,8 @@ import random
 from urllib.parse import urljoin
 from functools import wraps
 
+from seaqa_indexer.utils.discourse_markdown import normalize_image_urls
+
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +38,7 @@ class DiscourseForumAPI:
     def __init__(self, forum_url, api_key, username, timeout=60):
         self.api_key = api_key
         self.username = username
-        self.forum_url = forum_url
+        self.forum_url = forum_url.rstrip('/') + '/'
         self.timeout = timeout
         self.headers = None
         self.gen_header()
@@ -61,8 +63,14 @@ class DiscourseForumAPI:
     def fetch_topic_replies(self, topic_id):
         url = urljoin(self.forum_url, f"t/{topic_id}.json")
         logger.info(f"Fetching topic detail from {url}")
-        response = requests.get(url, headers=self.headers, timeout=self.timeout)
+        response = requests.get(url, params={'include_raw': 'true'}, headers=self.headers, timeout=self.timeout)
         response.raise_for_status()
         topic_data = response.json()
         posts = topic_data.get('post_stream', {}).get('posts', [])
+        for post in posts:
+            raw = post.get('raw')
+            post['content'] = (
+                normalize_image_urls(raw, self.forum_url, post.get('cooked'))
+                if isinstance(raw, str) and raw.strip() else ''
+            )
         return posts
