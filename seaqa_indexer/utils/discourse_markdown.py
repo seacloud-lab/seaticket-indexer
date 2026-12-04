@@ -6,7 +6,6 @@ from urllib.parse import urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 
-_UPLOAD_TOKEN = re.compile(r'[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)?')
 _CODE = re.compile(
     r'^[ ]{0,3}(?P<fence>(?P<marker>[`~])(?P=marker){2,})[^`\r\n]*\r?\n'
     r'.*?(?:^[ ]{0,3}(?P=fence)(?P=marker)*[ \t]*(?=\r?$)|\Z)'
@@ -20,7 +19,7 @@ _INLINE_IMAGE = re.compile(
 )
 
 
-class _HTMLImageRewriter(HTMLParser):
+class _InlineHTMLImgSrcRewriter(HTMLParser):
     def __init__(self, fragment, absolute_url):
         super().__init__()
         self.absolute_url = absolute_url
@@ -62,8 +61,6 @@ def normalize_image_urls(markdown, forum_url, cooked=''):
         nonlocal uploads
         if value.startswith('upload://'):
             token = value.removeprefix('upload://')
-            if not _UPLOAD_TOKEN.fullmatch(token):
-                return value
             if uploads is None:
                 uploads = {
                     img['data-base62-sha1']: img['src']
@@ -90,7 +87,7 @@ def normalize_image_urls(markdown, forum_url, cooked=''):
     def rewrite_fragment(fragment):
         fragment = _INLINE_IMAGE.sub(rewrite_destination, fragment)
         if '<img' in fragment.lower():
-            edits = _HTMLImageRewriter(fragment, absolute_url).edits
+            edits = _InlineHTMLImgSrcRewriter(fragment, absolute_url).edits
             for left, right, replacement in reversed(edits):
                 fragment = fragment[:left] + replacement + fragment[right:]
         return fragment
