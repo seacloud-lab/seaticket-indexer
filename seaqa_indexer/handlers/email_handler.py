@@ -353,7 +353,7 @@ class EmailHandler(ConnectionHandler):
         published_thread_ids = set()
         emails_by_thread_id = {}
         new_emails_by_thread_id = {}
-        sent_emails_by_thread_id = {}
+        sent_thread_rows = {}
 
         for email in email_list:
             message_id = email.get('message_id')
@@ -370,7 +370,23 @@ class EmailHandler(ConnectionHandler):
 
             if self._is_new_outbound_email(email):
                 # Sent outside the app: log it on the ticket, but never treat it as inbound.
-                sent_emails_by_thread_id.setdefault(thread_id, []).append(public_email)
+                if self.mq:
+                    try:
+                        if thread_id not in sent_thread_rows:
+                            sent_thread_rows[thread_id] = email_seadb_api.get_thread_by_pk(connection_id, thread_id)
+                        thread = sent_thread_rows[thread_id]
+                        if thread and thread.get('linked_ticket'):
+                            self._publish_data_event(
+                                self._build_event_envelope(email_seadb_api.base_id, connection_id, thread),
+                                {
+                                    'type': DataEventType.EMAIL_MESSAGE_SENT.value,
+                                    'new_value': public_email,
+                                },
+                            )
+                    except Exception as e:
+                        logger.warning(
+                            'Failed to publish sent email event for thread %s: %s', thread_id, e,
+                        )
                 continue
             if email.get('_is_new_email'):
                 new_emails_by_thread_id.setdefault(thread_id, []).append(public_email)
@@ -411,32 +427,6 @@ class EmailHandler(ConnectionHandler):
                 state_event_extra_new_value=extra_new_value,
             )
             published_thread_ids.add(thread_id)
-
-        self._publish_sent_email_events(email_seadb_api, connection_id, sent_emails_by_thread_id)
-
-    def _publish_sent_email_events(self, email_seadb_api, connection_id, sent_emails_by_thread_id):
-        if not self.mq or not sent_emails_by_thread_id:
-            return
-        for thread_id, emails in sent_emails_by_thread_id.items():
-            try:
-                thread = email_seadb_api.get_thread_by_pk(connection_id, thread_id)
-                if not thread or not thread.get('linked_ticket'):
-                    continue
-                base_event = {
-                    'source_type': self.connection_type,
-                    'project_uuid': str(email_seadb_api.base_id),
-                    'connection_id': connection_id,
-                    'record_id': thread_id,
-                    'modified_time': time_to_utc_time(str(thread.get('modified_time'))).isoformat(),
-                }
-                for email in emails:
-                    self._publish_data_event(base_event, {
-                        'type': DataEventType.EMAIL_MESSAGE_SENT.value,
-                        'old_value': None,
-                        'new_value': dict(email),
-                    })
-            except Exception as e:
-                logger.warning('Failed to publish sent email events for thread %s: %s', thread_id, e)
 
     @staticmethod
     def _build_opening_email_extra(thread_emails):
