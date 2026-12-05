@@ -353,6 +353,7 @@ class EmailHandler(ConnectionHandler):
         published_thread_ids = set()
         emails_by_thread_id = {}
         new_emails_by_thread_id = {}
+        thread_id_by_message_id = {}
         sent_thread_rows = {}
 
         for email in email_list:
@@ -364,9 +365,22 @@ class EmailHandler(ConnectionHandler):
             thread_id = latest_email.get('thread_id')
             if not thread_id:
                 continue
+            thread_id_by_message_id[message_id] = thread_id
             public_email = {key: value for key, value in email.items() if not key.startswith('_')}
             # Outbound mail still counts when locating the opening email of a new thread.
             emails_by_thread_id.setdefault(thread_id, []).append(public_email)
+
+            if email.get('_is_new_email') and not email.get('is_sender'):
+                new_emails_by_thread_id.setdefault(thread_id, []).append(public_email)
+
+        for email in email_list:
+            message_id = email.get('message_id')
+            if not message_id:
+                continue
+
+            thread_id = thread_id_by_message_id.get(message_id)
+            if not thread_id:
+                continue
 
             if self._is_new_outbound_email(email):
                 # Sent outside the app: log it on the ticket, but never treat it as inbound.
@@ -380,7 +394,7 @@ class EmailHandler(ConnectionHandler):
                                 self._build_event_envelope(email_seadb_api.base_id, connection_id, thread),
                                 {
                                     'type': DataEventType.EMAIL_MESSAGE_SENT.value,
-                                    'new_value': public_email,
+                                    'new_value': {key: value for key, value in email.items() if not key.startswith('_')},
                                 },
                             )
                     except Exception as e:
@@ -388,20 +402,8 @@ class EmailHandler(ConnectionHandler):
                             'Failed to publish sent email event for thread %s: %s', thread_id, e,
                         )
                 continue
-            if email.get('_is_new_email'):
-                new_emails_by_thread_id.setdefault(thread_id, []).append(public_email)
 
-        for email in email_list:
-            if self._is_new_outbound_email(email):
-                continue
-
-            message_id = email.get('message_id')
-            if not message_id:
-                continue
-
-            latest_email = email_seadb_api.get_email_by_message_id(connection_id, message_id)
-            thread_id = latest_email.get('thread_id')
-            if not thread_id or thread_id in published_thread_ids:
+            if thread_id in published_thread_ids:
                 continue
 
             old_thread = old_thread_rows_by_id.get(thread_id)
