@@ -4,7 +4,7 @@ set -e
 
 export PYTHONPATH=$PYTHONPATH:/opt/seaticket/seaqa-indexer/
 
-INDEXER_SCRIPT="/opt/seaticket/seaqa-indexer/seaqa_indexer/index/script/index_local.py"
+INDEXER_SCRIPT="/opt/seaticket/seaqa-indexer/seaqa_indexer/script/index_local.py"
 
 # ==================== Help ====================
 show_help() {
