@@ -38,7 +38,12 @@ class DiscourseIndex(BaseConnectionIndex):
                         if not replies_data or len(body_content) > INDEX_CONTENT_LIMIT:
                             break
                         for reply in replies_data:
-                            body_content += reply.get('content') or ''
+                            content = reply.get('content')
+                            if not content:
+                                continue
+                            if body_content:
+                                body_content += '\n\n'
+                            body_content += content
                         replies_offset += replies_page_size
 
                     doc = {

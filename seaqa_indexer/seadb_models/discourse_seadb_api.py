@@ -123,7 +123,7 @@ class DiscourseSeaDBAPI:
     def insert_reply(self, connection_id, topic_id, reply):
         table_name = SchemaTables.DISCOURSE_REPLIES.table_name(connection_id=connection_id)
         post_number = reply.get('post_number')
-        content = reply.get('cooked')
+        content = reply.get('content')
         author = reply.get('username')
         modified_time = reply.get('updated_at')
         accepted_answer = reply.get('accepted_answer', False)
@@ -143,7 +143,7 @@ class DiscourseSeaDBAPI:
     def update_reply(self, connection_id, reply_pk, topic_id, reply):
         table_name = SchemaTables.DISCOURSE_REPLIES.table_name(connection_id=connection_id)
         post_number = reply.get('post_number')
-        content = reply.get('cooked', '')
+        content = reply.get('content', '')
         author = reply.get('username')
         modified_time = reply.get('updated_at')
         accepted_answer = reply.get('accepted_answer', False)
@@ -199,7 +199,7 @@ class DiscourseSeaDBAPI:
                 added_replies.append({
                     'post_number': post_number,
                     'author': reply.get('username'),
-                    'content': reply.get('cooked'),
+                    'content': reply.get('content'),
                     'modified_time': time_to_utc_time(reply.get('updated_at')).isoformat(),
                 })
 
