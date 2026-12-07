@@ -353,6 +353,8 @@ class EmailHandler(ConnectionHandler):
         published_thread_ids = set()
         emails_by_thread_id = {}
         new_emails_by_thread_id = {}
+        thread_id_by_message_id = {}
+        sent_thread_rows = {}
 
         for email in email_list:
             message_id = email.get('message_id')
@@ -363,27 +365,45 @@ class EmailHandler(ConnectionHandler):
             thread_id = latest_email.get('thread_id')
             if not thread_id:
                 continue
+            thread_id_by_message_id[message_id] = thread_id
             public_email = {key: value for key, value in email.items() if not key.startswith('_')}
             # Outbound mail still counts when locating the opening email of a new thread.
             emails_by_thread_id.setdefault(thread_id, []).append(public_email)
 
-            if self._is_new_outbound_email(email):
-                logger.info('Skip agent event for new outbound email (message_id=%s)', message_id)
-                continue
-            if email.get('_is_new_email'):
+            if email.get('_is_new_email') and not email.get('is_sender'):
                 new_emails_by_thread_id.setdefault(thread_id, []).append(public_email)
 
         for email in email_list:
-            if self._is_new_outbound_email(email):
-                continue
-
             message_id = email.get('message_id')
             if not message_id:
                 continue
 
-            latest_email = email_seadb_api.get_email_by_message_id(connection_id, message_id)
-            thread_id = latest_email.get('thread_id')
-            if not thread_id or thread_id in published_thread_ids:
+            thread_id = thread_id_by_message_id.get(message_id)
+            if not thread_id:
+                continue
+
+            if self._is_new_outbound_email(email):
+                # Sent outside the app: log it on the ticket, but never treat it as inbound.
+                if self.mq:
+                    try:
+                        if thread_id not in sent_thread_rows:
+                            sent_thread_rows[thread_id] = email_seadb_api.get_thread_by_pk(connection_id, thread_id)
+                        thread = sent_thread_rows[thread_id]
+                        if thread and thread.get('linked_ticket'):
+                            self._publish_data_event(
+                                self._build_event_envelope(email_seadb_api.base_id, connection_id, thread),
+                                {
+                                    'type': DataEventType.EMAIL_MESSAGE_SENT.value,
+                                    'new_value': {key: value for key, value in email.items() if not key.startswith('_')},
+                                },
+                            )
+                    except Exception as e:
+                        logger.warning(
+                            'Failed to publish sent email event for thread %s: %s', thread_id, e,
+                        )
+                continue
+
+            if thread_id in published_thread_ids:
                 continue
 
             old_thread = old_thread_rows_by_id.get(thread_id)
@@ -391,9 +411,8 @@ class EmailHandler(ConnectionHandler):
                 state_event_type = DataEventType.EMAIL_THREAD_ADDED.value
                 extra_new_value = self._build_opening_email_extra(emails_by_thread_id.get(thread_id))
             else:
-                # Existing threads only emit per-message email_message_added events;
-                # thread-row diffs (e.g. is_replied / customer_id) must not trigger
-                # a duplicate email_message_added event without message_id.
+                # Existing threads only emit per-message email_message_received events;
+                # thread-row diffs must not trigger a duplicate event without message_id.
                 state_event_type = None
                 extra_new_value = None
 
@@ -405,7 +424,7 @@ class EmailHandler(ConnectionHandler):
                 old_row=old_thread,
                 state_event_type=state_event_type,
                 additional_items=new_emails_by_thread_id.get(thread_id),
-                additional_event_type=DataEventType.EMAIL_MESSAGE_ADDED.value,
+                additional_event_type=DataEventType.EMAIL_MESSAGE_RECEIVED.value,
                 state_event_ignored_fields=('modified_time', 'unread', 'record_modified_time', 'sync_time'),
                 state_event_extra_new_value=extra_new_value,
             )
