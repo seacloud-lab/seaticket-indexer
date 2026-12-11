@@ -809,6 +809,8 @@ tables:
         column_type: datetime
       executed_at:
         column_type: datetime
+      approved_by:
+        column_type: text
     indexes:
     - - run_id
       - created_at
