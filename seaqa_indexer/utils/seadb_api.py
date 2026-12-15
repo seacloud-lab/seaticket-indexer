@@ -52,14 +52,6 @@ class SeaDBAPI:
         url = f'{self.server_url}/api/v1/{base_id}/base-info'
         response = requests.get(url, headers=self.headers, timeout=self.timeout)
         return parse_response(response)
-    
-    def get_template_info(self, template_name):
-        url = f'{self.server_url}//api/v1/templates/info'
-        params = {
-            'name': template_name
-        }
-        response = requests.get(url, headers=self.headers, params=params, timeout=self.timeout)
-        return parse_response(response)
 
     def get_base_metadata(self, base_id):
         base_id = uuid_str_to_36_chars(base_id)
