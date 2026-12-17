@@ -224,17 +224,20 @@ class SeafileHandler(ConnectionHandler):
                 content = ''
                 if size < REPO_FILE_SIZE_LIMIT:
                     file_path = os.path.join(parent_dir, dirent_name)
-                    extractor = ExtractorFactory.get_extractor(dirent_name)
-                    if extractor:
-                        try:
-                            download_link = seahub_api.get_download_link(os.path.join(parent_dir, dirent_name))
-                        except FileNotFoundException:
-                            logger.warning('connection: %s, repo_id: %s, parent_dir: %s, name: %s file not found',
-                                        connection_id, repo_id, parent_dir, dirent_name)
-                            sync_logger.log(f'File not found: {parent_dir}/{dirent_name}')
-                            continue
-                        content = get_content_by_download_link(download_link)
-                        content = extractor.extract(connection_id, repo_id, content, file_path)
+                    if file_suffix == 'sdoc':
+                        content = seahub_api.convert_sdoc_to_markdown(file_path)
+                    else:
+                        extractor = ExtractorFactory.get_extractor(dirent_name)
+                        if extractor:
+                            try:
+                                download_link = seahub_api.get_download_link(file_path)
+                            except FileNotFoundException:
+                                logger.warning('connection: %s, repo_id: %s, parent_dir: %s, name: %s file not found',
+                                            connection_id, repo_id, parent_dir, dirent_name)
+                                sync_logger.log(f'File not found: {parent_dir}/{dirent_name}')
+                                continue
+                            content = get_content_by_download_link(download_link)
+                            content = extractor.extract(connection_id, repo_id, content, file_path)
                 file_info = {
                     'file_id': file_id,
                     'path': parent_dir,

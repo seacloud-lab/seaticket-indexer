@@ -97,6 +97,18 @@ class SeahubAPI(object):
         response = requests.get(url, headers=self.headers, params=data)
 
         return parse_response(response)
+    
+    def convert_sdoc_to_markdown(self, path):
+        url = self.server + '/api/v2.1/via-repo-token/sdoc-to-markdown/'
+        response = requests.get(
+            url,
+            headers={**self.headers, 'accept': 'text/markdown'},
+            params={'path': path},
+            timeout=self.timeout,
+        )
+        if response.status_code != 200:
+            raise ConnectionError(response.status_code, response.text)
+        return response.text
 
     def get_repo_info(self):
         url = self.server + '/api/v2.1/via-repo-token/repo-info/'
