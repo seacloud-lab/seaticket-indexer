@@ -61,6 +61,7 @@ class AIScenario(Enum):
     CHAT = 'chat'
     SEARCH = 'search'
     RECORD_GENERATION = 'record_generation'
+    EVALUATION = 'evaluation'
     UNKNOWN = 'unknown'
 
     @classmethod
