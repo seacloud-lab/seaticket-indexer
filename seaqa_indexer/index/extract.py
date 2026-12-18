@@ -4,7 +4,6 @@ import os
 import logging
 import re
 import chardet
-import json
 from zipfile import ZipFile
 from io import BytesIO
 
@@ -12,7 +11,6 @@ from seaqa_indexer.utils.constants import text_suffixes, office_suffixes
 from seaqa_indexer.utils.converter import pptx_to_markdown
 from seaqa_indexer.utils.converter import pdf_to_markdown
 from seaqa_indexer.utils.converter import docx_to_markdown
-from seaqa_indexer.utils.converter import sdoc_to_markdown
 
 
 logger = logging.getLogger(__name__)
@@ -45,11 +43,6 @@ def extract_odf_text(content):
     return cleaned.encode()
 
 
-def extract_sdoc_text(content):
-    data = json.loads(content)
-    markdown_text = sdoc_to_markdown(data)
-    return markdown_text.encode()
-
 EXTRACT_TEXT_FUNCS = {
     'docx': extract_docx_text,
     'pptx': extract_pptx_text,
@@ -57,7 +50,6 @@ EXTRACT_TEXT_FUNCS = {
     'odt': extract_odf_text,
     'ods': extract_odf_text,
     'odp': extract_odf_text,
-    'sdoc': extract_sdoc_text,
 }
 
 EXTRACT_TEXT_FUNCS.update(dict([(suffix, lambda content, *args: content) for suffix in text_suffixes]))
