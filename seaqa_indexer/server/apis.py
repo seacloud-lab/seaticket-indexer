@@ -299,8 +299,8 @@ def vector_search():
         return {'error_msg': 'extra_sources invalid.'}, 400
 
     try:
-        score_threshold = int(score_threshold)
-    except:
+        score_threshold = float(score_threshold) if score_threshold is not None else 0.5
+    except (TypeError, ValueError):
         score_threshold = 0.5
 
     try:
