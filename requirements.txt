@@ -15,7 +15,7 @@ python-docx==1.2.*
 python-pptx==1.0.*
 html2text==2025.4.*
 pdfminer.six==20250506
-imapclient==2.3.*
+imapclient==4.3.*
 pycryptodome==3.20.*
 pyyaml==6.0.*
 charset-normalizer==3.4.*
