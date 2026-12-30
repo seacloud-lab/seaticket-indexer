@@ -293,7 +293,7 @@ class IndexManager:
         result_count = max(top_k, 20)
         all_results = self.get_vector_search_results(project_connections, extra_sources, project_uuid, query_vector, result_count, time_from, time_to)
 
-        if score_threshold:
+        if score_threshold is not None:
             all_results = [r for r in all_results if r.get('score', 0) >= score_threshold]
         all_results.sort(key=lambda x: x.get('score', 0), reverse=True)
         all_results = all_results[:top_k]
