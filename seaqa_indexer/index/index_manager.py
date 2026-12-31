@@ -27,6 +27,52 @@ from seaqa_indexer.handlers import get_handler
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_MAX_CHUNKS_PER_DOC = 3
+
+
+def _get_vector_result_doc_key(result):
+    pk = str(result.get('pk'))
+    source_type = result.get('source_type')
+    if source_type in ('knowledge_base_summary', 'ticket_summary', 'portal_issue_summary'):
+        return (source_type, pk)
+    return ('connection', str(result.get('connection_id')), pk)
+
+
+def select_top_k_vector_results(sorted_results, top_k, max_chunks_per_doc=DEFAULT_MAX_CHUNKS_PER_DOC):
+    """Select results covering at most `top_k` unique documents while keeping up to
+    `max_chunks_per_doc` high-scoring chunks per selected document as snippets."""
+    if top_k <= 0:
+        return []
+
+    selected = []
+    seen_docs = set()
+    chunk_counts = {}
+    seen_non_chunk = set()
+
+    for result in sorted_results:
+        doc_key = _get_vector_result_doc_key(result)
+        is_chunk = result.get('source_type') == 'chunk'
+
+        if doc_key not in seen_docs:
+            if len(seen_docs) >= top_k:
+                continue
+            seen_docs.add(doc_key)
+
+        if is_chunk:
+            count = chunk_counts.get(doc_key, 0)
+            if count >= max_chunks_per_doc:
+                continue
+            chunk_counts[doc_key] = count + 1
+        else:
+            if doc_key in seen_non_chunk:
+                continue
+            seen_non_chunk.add(doc_key)
+
+        selected.append(result)
+
+    return selected
+
+
 def format_vector_search_result(result, connection_id_to_connection):
 
     pk = result.get('pk')
@@ -296,7 +342,7 @@ class IndexManager:
         if score_threshold is not None:
             all_results = [r for r in all_results if r.get('score', 0) >= score_threshold]
         all_results.sort(key=lambda x: x.get('score', 0), reverse=True)
-        all_results = all_results[:top_k]
+        all_results = select_top_k_vector_results(all_results, top_k)
 
         connection_id_to_connection = {connection.id: connection for connection in project_connections}
 
